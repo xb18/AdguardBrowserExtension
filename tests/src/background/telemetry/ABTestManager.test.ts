@@ -53,38 +53,37 @@ const makeResponse = (overrides: SessionStartResponse['versions'] = {}): Session
 describe('ABTestManager', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        ABTestManager.resetCache();
     });
 
     afterEach(() => {
         vi.resetAllMocks();
     });
 
-    describe('init', () => {
-        it('should load variant cache from storage on init', async () => {
+    describe('lazy loading', () => {
+        it('should lazy-load variant cache on first access', async () => {
             const cached = { experiment_1: 'AG-001-feature-a-variant_def' };
             vi.mocked(browserStorage.get).mockResolvedValue(cached);
 
-            await ABTestManager.init();
+            expect(browserStorage.get).not.toHaveBeenCalled();
 
+            expect(await ABTestManager.getVariantsForProps()).toEqual(cached);
             expect(browserStorage.get).toHaveBeenCalledWith('ab_test_manager.variants');
-            expect(ABTestManager.getVariantsForProps()).toEqual(cached);
         });
 
         it('should use empty cache if storage returns nothing', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
 
-            await ABTestManager.init();
-
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
         });
 
-        it('should use empty cache and log error if storage value is corrupted', async () => {
+        it('should lazy-load and log error if storage value is corrupted', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue('corrupted-string');
 
-            await ABTestManager.init();
+            expect(logger.error).not.toHaveBeenCalled();
 
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
             expect(logger.error).toHaveBeenCalled();
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
         });
     });
 
@@ -92,17 +91,13 @@ describe('ABTestManager', () => {
         it('should return empty object when registry is empty and cache is empty', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
 
-            await ABTestManager.init();
-
-            expect(ABTestManager.getTestsPayload()).toEqual({});
+            expect(await ABTestManager.getTestsPayload()).toEqual({});
         });
 
         it('should return empty object when cache is empty (registry is empty by default)', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
 
-            await ABTestManager.init();
-
-            expect(ABTestManager.getTestsPayload()).toEqual({});
+            expect(await ABTestManager.getTestsPayload()).toEqual({});
         });
     });
 
@@ -110,18 +105,14 @@ describe('ABTestManager', () => {
         it('should not persist to storage when response is empty', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
 
-            await ABTestManager.init();
-
             await ABTestManager.processResponse(makeResponse({}));
 
             expect(browserStorage.set).not.toHaveBeenCalled();
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
         });
 
         it('should ignore slots not present in the registry', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
-
-            await ABTestManager.init();
 
             const response = makeResponse({
                 experiment_1: { experiment_name: 'AG-001-feature-a', version_name: 'AG-001-feature-a-variant_def' },
@@ -131,13 +122,11 @@ describe('ABTestManager', () => {
 
             // Since registry is empty, no slots should be accepted
             expect(browserStorage.set).not.toHaveBeenCalled();
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
         });
 
         it('should handle response with undefined assignments gracefully', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
-
-            await ABTestManager.init();
 
             const response = makeResponse({
                 experiment_1: undefined,
@@ -147,7 +136,7 @@ describe('ABTestManager', () => {
             await ABTestManager.processResponse(response);
 
             expect(browserStorage.set).not.toHaveBeenCalled();
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
         });
     });
 
@@ -159,17 +148,13 @@ describe('ABTestManager', () => {
             };
             vi.mocked(browserStorage.get).mockResolvedValue(cached);
 
-            await ABTestManager.init();
-
-            expect(ABTestManager.getVariantsForProps()).toEqual(cached);
+            expect(await ABTestManager.getVariantsForProps()).toEqual(cached);
         });
 
         it('should return empty object when no variants are cached', async () => {
             vi.mocked(browserStorage.get).mockResolvedValue(undefined);
 
-            await ABTestManager.init();
-
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
         });
     });
 
@@ -177,7 +162,7 @@ describe('ABTestManager', () => {
         it('should handle storage errors gracefully', async () => {
             vi.mocked(browserStorage.get).mockRejectedValue(new Error('Storage error'));
 
-            await expect(ABTestManager.init()).rejects.toThrow('Storage error');
+            await expect(ABTestManager.getVariantsForProps()).rejects.toThrow('Storage error');
         });
 
         it('should validate storage data with zod schema', async () => {
@@ -186,10 +171,8 @@ describe('ABTestManager', () => {
             };
             vi.mocked(browserStorage.get).mockResolvedValue(invalidCached);
 
-            await ABTestManager.init();
-
+            expect(await ABTestManager.getVariantsForProps()).toEqual({});
             expect(logger.error).toHaveBeenCalled();
-            expect(ABTestManager.getVariantsForProps()).toEqual({});
         });
     });
 });

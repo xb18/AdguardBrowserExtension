@@ -52,16 +52,34 @@ const variantCacheSchema = zod.record(
  */
 export class ABTestManager {
     /**
-     * In-memory variant cache. Populated by init() and processResponse().
+     * In-memory variant cache. Populated by lazy loading and processResponse().
      */
-    private static variantCache: VariantCache = {};
+    private static variantCache: VariantCache | null = null;
 
     /**
-     * Initializes the manager by loading cached variants from storage.
-     * Must be called before any other method.
+     * Promise that resolves when variantCache is loaded from storage.
      */
-    public static async init(): Promise<void> {
-        ABTestManager.variantCache = await ABTestManager.loadFromStorage();
+    private static variantCachePromise: Promise<VariantCache> | null = null;
+
+    /**
+     * Ensures variantCache is loaded from storage.
+     * Uses lazy loading, subsequent calls reuse the same promise.
+     *
+     * @returns Promise that resolves to the variant cache.
+     */
+    private static async getVariantsCache(): Promise<VariantCache> {
+        if (ABTestManager.variantCache !== null) {
+            return ABTestManager.variantCache;
+        }
+
+        if (ABTestManager.variantCachePromise === null) {
+            ABTestManager.variantCachePromise = ABTestManager.loadFromStorage().then((cache) => {
+                ABTestManager.variantCache = cache;
+                return cache;
+            });
+        }
+
+        return ABTestManager.variantCachePromise;
     }
 
     /**
@@ -70,11 +88,12 @@ export class ABTestManager {
      *
      * @returns Partial record of slot → experimentId for unassigned slots.
      */
-    public static getTestsPayload(): VariantCache {
-        const tests: VariantCache = {};
+    public static async getTestsPayload(): Promise<Partial<Record<ExperimentSlot, string>>> {
+        const cache = await ABTestManager.getVariantsCache();
+        const tests: Partial<Record<ExperimentSlot, string>> = {};
 
         Object.entries(EXPERIMENT_REGISTRY).forEach(([slot, experimentId]) => {
-            if (!ABTestManager.variantCache[slot as ExperimentSlot]) {
+            if (!cache[slot as ExperimentSlot]) {
                 tests[slot as ExperimentSlot] = experimentId;
             }
         });
@@ -89,6 +108,7 @@ export class ABTestManager {
      * @param response Parsed response from the session_start endpoint.
      */
     public static async processResponse(response: SessionStartResponse): Promise<void> {
+        const cache = await ABTestManager.getVariantsCache();
         let hasChanges = false;
 
         const entries = Object.entries(response.versions) as [
@@ -101,24 +121,14 @@ export class ABTestManager {
                 return;
             }
 
-            const isValidVersionName = assignment?.version_name
-                && typeof assignment.version_name === 'string'
-                && assignment.version_name.length > 0;
-
-            if (isValidVersionName) {
-                ABTestManager.variantCache[slot] = assignment.version_name;
+            if (assignment?.version_name) {
+                cache[slot] = assignment.version_name;
                 hasChanges = true;
-            } else if (assignment) {
-                logger.debug(
-                    '[ext.ABTestManager.processResponse]: Invalid version_name for slot',
-                    slot,
-                    assignment,
-                );
             }
         });
 
         if (hasChanges) {
-            await ABTestManager.saveToStorage(ABTestManager.variantCache);
+            await ABTestManager.saveToStorage(cache);
         }
     }
 
@@ -126,12 +136,13 @@ export class ABTestManager {
      * Returns the current variant cache for injection into telemetry event props.
      * Only slots with a cached variant are included.
      *
-     * @returns Partial record of slot → version_name for assigned slots only.
+     * @returns Variant cache for assigned slots only.
      */
-    public static getVariantsForProps(): VariantCache {
-        const result: VariantCache = {};
+    public static async getVariantsForProps(): Promise<VariantCache> {
+        const cache = await ABTestManager.getVariantsCache();
+        const result: Partial<Record<ExperimentSlot, string>> = {};
 
-        const entries = Object.entries(ABTestManager.variantCache) as [ExperimentSlot, string | undefined][];
+        const entries = Object.entries(cache) as [ExperimentSlot, string | undefined][];
         entries.forEach(([slot, versionName]) => {
             if (versionName) {
                 result[slot] = versionName;
@@ -169,5 +180,13 @@ export class ABTestManager {
      */
     private static async saveToStorage(cache: VariantCache): Promise<void> {
         await browserStorage.set(VARIANTS_STORAGE_KEY, cache);
+    }
+
+    /**
+     * Resets the in-memory cache and promise. For testing purposes only.
+     */
+    public static resetCache(): void {
+        ABTestManager.variantCache = null;
+        ABTestManager.variantCachePromise = null;
     }
 }

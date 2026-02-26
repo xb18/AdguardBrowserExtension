@@ -81,12 +81,10 @@ export class Telemetry {
         this.pageTracker = new TelemetryPageTracker();
         this.pageTracker.init();
 
+        await Telemetry.runSessionStart();
+
         messageHandler.addListener(MessageType.SendTelemetryPageViewEvent, Telemetry.handlePageViewEventDebounced);
         messageHandler.addListener(MessageType.SendTelemetryCustomEvent, Telemetry.handleCustomEventDebounced);
-
-        // Initialize A/B test manager and trigger session_start
-        await ABTestManager.init();
-        await Telemetry.runSessionStart();
 
         // Listen for setting updates to trigger session_start when user enables telemetry
         notifier.addSpecifiedListener(
@@ -203,11 +201,13 @@ export class Telemetry {
         try {
             const baseData = await TelemetryDataCollector.getBaseData();
 
-            // Merge experiment variants into props
-            const experimentVariants = ABTestManager.getVariantsForProps();
+            // Merge experiment variants into props (only include non-empty values)
+            const experimentVariants = await ABTestManager.getVariantsForProps();
             const propsWithExperiments = baseData.props ? {
                 ...baseData.props,
-                ...experimentVariants,
+                ...(experimentVariants.experiment_1 && { experiment_1: experimentVariants.experiment_1 }),
+                ...(experimentVariants.experiment_2 && { experiment_2: experimentVariants.experiment_2 }),
+                ...(experimentVariants.experiment_3 && { experiment_3: experimentVariants.experiment_3 }),
             } : undefined;
 
             const apiData: TelemetryApiEventData = {
@@ -270,7 +270,7 @@ export class Telemetry {
 
         try {
             const baseData = await TelemetryDataCollector.getBaseData();
-            const tests = ABTestManager.getTestsPayload();
+            const tests = await ABTestManager.getTestsPayload();
 
             const request: SessionStartRequest = {
                 synthetic_id: baseData.synthetic_id,
