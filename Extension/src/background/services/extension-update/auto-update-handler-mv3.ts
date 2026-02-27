@@ -27,7 +27,6 @@ import {
     type AutoUpdateConfig,
     AutoUpdateConfigValidator,
     AutoUpdateStateField,
-    UpdateCheckStatus,
 } from './types';
 import { IdleDetector } from './idle-detector-mv3';
 import { type AutoUpdateStateManager } from './auto-update-state-manager-mv3';
@@ -226,19 +225,18 @@ export class AutoUpdateHandler {
                 return;
             }
 
-            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Idle threshold reached, checking backend before applying update. Idle duration: ${idleDuration}ms`);
+            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Idle threshold reached, applying update. Idle duration: ${idleDuration}ms`);
 
-            // Check backend before applying update.
-            // 204 (blocked) → skip update, continue monitoring for re-check.
-            // 200 (confirmed) or error → proceed with update (fail-open).
-            const backendResult = await BackendUpdateChecker.checkUpdate();
-
-            if (backendResult.status === UpdateCheckStatus.NoContent) {
-                logger.info('[ext.AutoUpdateHandler.checkConditions]: Backend explicitly blocked update (204), skipping. Will re-check on next interval.');
-                return;
-            }
-
-            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Backend check result: ${backendResult.status}, proceeding with update.`);
+            // Fire-and-forget backend call for analytics/logging.
+            // Chrome already confirmed update is available via onUpdateAvailable,
+            // so the backend response does NOT gate the update.
+            BackendUpdateChecker.checkUpdate()
+                .then((result) => {
+                    logger.debug(`[ext.AutoUpdateHandler.checkConditions]: Backend check result: ${result.status}`);
+                })
+                .catch((error) => {
+                    logger.debug(`[ext.AutoUpdateHandler.checkConditions]: Backend check failed: ${error}`);
+                });
 
             // Stop monitoring and apply update
             this.stopMonitoring();

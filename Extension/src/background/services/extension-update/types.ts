@@ -125,13 +125,12 @@ export const enum UpdateCheckStatus {
     UpdateAvailable = 'update_available',
 
     /**
-     * No update: backend returned same/older version or 204 without explicit block intent
-     * in pre-download context.
+     * No update: backend returned same/older version.
      */
     NoUpdate = 'no_update',
 
     /**
-     * Backend explicitly blocked the update via 204 No Content.
+     * Backend returned 204 No Content — no update available.
      */
     NoContent = 'no_content',
 

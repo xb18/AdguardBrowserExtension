@@ -44,7 +44,7 @@ import {
  *
  * The backend API returns:
  * - HTTP 200 with `{"version": "x.y.z.w"}` when an update is available.
- * - HTTP 204 No Content to deliberately block the update.
+ * - HTTP 204 No Content when no update is available.
  * - Other statuses or network errors are treated as errors.
  *
  * Callers interpret the result differently depending on the phase
@@ -64,7 +64,7 @@ export class BackendUpdateChecker {
     private static readonly TIMEOUT_MS = 10_000;
 
     /**
-     * HTTP status code for "No Content" (deliberate block).
+     * HTTP status code for "No Content" (no update available).
      */
     private static readonly HTTP_NO_CONTENT = 204;
 
@@ -106,9 +106,9 @@ export class BackendUpdateChecker {
                 return { status: UpdateCheckStatus.Error, error: e };
             }
 
-            // 204 No Content — deliberate block
+            // 204 No Content — no update available
             if (response.status === BackendUpdateChecker.HTTP_NO_CONTENT) {
-                logger.debug('[ext.BackendUpdateChecker.checkUpdate]: Backend returned 204 (blocked)');
+                logger.debug('[ext.BackendUpdateChecker.checkUpdate]: Backend returned 204 (no update available)');
                 return { status: UpdateCheckStatus.NoContent };
             }
 

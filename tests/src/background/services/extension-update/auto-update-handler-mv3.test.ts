@@ -139,8 +139,8 @@ describe('AutoUpdateHandler', () => {
         await vi.advanceTimersByTimeAsync(21_000);
     }
 
-    describe('checkConditions — backend gating', () => {
-        it('applies update when backend confirms (200 with newer version)', async () => {
+    describe('checkConditions — backend analytics (fire-and-forget)', () => {
+        it('applies update and makes fire-and-forget backend call', async () => {
             vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
                 status: UpdateCheckStatus.UpdateAvailable,
                 version: '5.3.0.18',
@@ -153,55 +153,19 @@ describe('AutoUpdateHandler', () => {
             expect(mockReload).toHaveBeenCalledTimes(1);
         });
 
-        it('does NOT apply update when backend returns 204 (blocked)', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.NoContent,
-            });
+        it('applies update even when backend call fails', async () => {
+            vi.mocked(BackendUpdateChecker.checkUpdate).mockRejectedValue(
+                new Error('Network error'),
+            );
 
             await triggerCheckConditions();
 
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalled();
-            expect(onUpdateApplyStart).not.toHaveBeenCalled();
-            expect(mockReload).not.toHaveBeenCalled();
-        });
-
-        it('applies update when backend returns error (fail-open)', async () => {
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValue({
-                status: UpdateCheckStatus.Error,
-                error: new Error('Server error'),
-            });
-
-            await triggerCheckConditions();
-
-            expect(BackendUpdateChecker.checkUpdate).toHaveBeenCalled();
+            // Update proceeds regardless — backend is fire-and-forget
             expect(onUpdateApplyStart).toHaveBeenCalledTimes(1);
             expect(mockReload).toHaveBeenCalledTimes(1);
         });
 
-        it('re-checks backend on subsequent intervals after 204 block', async () => {
-            // First check: blocked
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValueOnce({
-                status: UpdateCheckStatus.NoContent,
-            });
-            // Second check: confirmed
-            vi.mocked(BackendUpdateChecker.checkUpdate).mockResolvedValueOnce({
-                status: UpdateCheckStatus.UpdateAvailable,
-                version: '5.3.0.18',
-            });
-
-            await handler.onUpdateAvailable();
-
-            // First interval tick: blocked
-            await vi.advanceTimersByTimeAsync(21_000);
-            expect(onUpdateApplyStart).not.toHaveBeenCalled();
-
-            // Second interval tick: confirmed
-            await vi.advanceTimersByTimeAsync(21_000);
-            expect(onUpdateApplyStart).toHaveBeenCalledTimes(1);
-            expect(mockReload).toHaveBeenCalledTimes(1);
-        });
-
-        it('does NOT check backend if browser is not idle', async () => {
+        it('does NOT apply update if browser is not idle', async () => {
             // Browser is not idle (below the 30-minute threshold)
             mockGetIdleDuration.mockReturnValue(1000);
 
