@@ -27,9 +27,11 @@ import {
     type AutoUpdateConfig,
     AutoUpdateConfigValidator,
     AutoUpdateStateField,
+    UpdateCheckStatus,
 } from './types';
 import { IdleDetector } from './idle-detector-mv3';
 import { type AutoUpdateStateManager } from './auto-update-state-manager-mv3';
+import { BackendUpdateChecker } from './backend-update-checker-mv3';
 
 /**
  * Handles automatic update orchestration after Chrome downloads an update.
@@ -224,7 +226,19 @@ export class AutoUpdateHandler {
                 return;
             }
 
-            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Idle threshold reached, applying update. Idle duration: ${idleDuration}ms`);
+            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Idle threshold reached, checking backend before applying update. Idle duration: ${idleDuration}ms`);
+
+            // Check backend before applying update.
+            // 204 (blocked) → skip update, continue monitoring for re-check.
+            // 200 (confirmed) or error → proceed with update (fail-open).
+            const backendResult = await BackendUpdateChecker.checkUpdate();
+
+            if (backendResult.status === UpdateCheckStatus.NoContent) {
+                logger.info('[ext.AutoUpdateHandler.checkConditions]: Backend explicitly blocked update (204), skipping. Will re-check on next interval.');
+                return;
+            }
+
+            logger.info(`[ext.AutoUpdateHandler.checkConditions]: Backend check result: ${backendResult.status}, proceeding with update.`);
 
             // Stop monitoring and apply update
             this.stopMonitoring();
