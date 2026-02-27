@@ -52,6 +52,7 @@ AdGuard is a fast and lightweight ad blocking browser extension that effectively
 - [Auto-publish builds](#auto-publish-builds)
 - [Versioning Schema](#versioning-schema)
 - [Minimum supported browser versions](#browser-compatibility)
+<!-- TOC:AMO_REVIEW -->
 
 ## <a name="installation"></a> Installation
 
@@ -186,5 +187,6 @@ But for build versions we will use following format: `major.minor.patch.autoBuil
 | Firefox                     | ✅ 78   |
 | Firefox Mobile              | ✅ 113  |
 | Opera                       | ✅ 67   |
+| Opera MV3                   | ✅ 107  |
 | Edge Chromium               | ✅ 80   |
 | Edge Legacy                 | ❌      |
