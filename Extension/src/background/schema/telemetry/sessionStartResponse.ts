@@ -21,6 +21,11 @@
 import zod from 'zod';
 
 /**
+ * Schema for experiment slot identifiers.
+ */
+export const experimentSlotSchema = zod.enum(['experiment_1', 'experiment_2', 'experiment_3']);
+
+/**
  * Schema for a single variant assignment from the session_start endpoint.
  */
 const sessionStartVariantAssignmentSchema = zod.object({
@@ -44,7 +49,7 @@ export const sessionStartResponseSchema = zod.object({
      * Map of experiment slots to assigned variant info.
      */
     versions: zod.record(
-        zod.enum(['experiment_1', 'experiment_2', 'experiment_3']),
+        experimentSlotSchema,
         sessionStartVariantAssignmentSchema,
     ).optional().default({}),
 });

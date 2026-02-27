@@ -18,10 +18,15 @@
  * along with AdGuard Browser Extension. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type zod from 'zod';
+
+import { type experimentSlotSchema } from '../../../schema/telemetry/sessionStartResponse';
+
 /**
  * Fixed Plausible Analytics custom property slot identifier for A/B experiments.
+ * Derived from the Zod schema to ensure single source of truth.
  */
-export type ExperimentSlot = 'experiment_1' | 'experiment_2' | 'experiment_3';
+export type ExperimentSlot = zod.infer<typeof experimentSlotSchema>;
 
 /**
  * In-memory variant cache type.

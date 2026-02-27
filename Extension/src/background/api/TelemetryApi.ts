@@ -71,7 +71,7 @@ export class TelemetryApi {
      * @returns Parsed session start response.
      */
     static async sendSessionStart(data: SessionStartRequest): Promise<SessionStartResponse> {
-        const url = `https://${TELEMETRY_URL}/${TelemetryApi.SESSION_START_PATH}`;
+        const url = new URL(TelemetryApi.SESSION_START_PATH, `https://${TELEMETRY_URL}`);
 
         const config: RequestInit = {
             method: 'POST',
@@ -107,6 +107,6 @@ export class TelemetryApi {
      * @returns The complete telemetry API URL.
      */
     private static get requestUrl(): string {
-        return `https://${TELEMETRY_URL}/${TelemetryApi.API_PATH}`;
+        return new URL(TelemetryApi.API_PATH, `https://${TELEMETRY_URL}`).href;
     }
 }

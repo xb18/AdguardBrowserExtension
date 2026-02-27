@@ -22,6 +22,7 @@ import zod from 'zod';
 
 import { logger } from '../../../../common/logger';
 import { browserStorage } from '../../../storages';
+import { experimentSlotSchema } from '../../../schema/telemetry/sessionStartResponse';
 
 import {
     type ExperimentSlot,
@@ -35,11 +36,7 @@ import { EXPERIMENT_REGISTRY, VARIANTS_STORAGE_KEY } from './constants';
  * Maps ExperimentSlot keys to version_name strings.
  */
 const variantCacheSchema = zod.record(
-    zod.union([
-        zod.literal('experiment_1'),
-        zod.literal('experiment_2'),
-        zod.literal('experiment_3'),
-    ]),
+    experimentSlotSchema,
     zod.string(),
 );
 
