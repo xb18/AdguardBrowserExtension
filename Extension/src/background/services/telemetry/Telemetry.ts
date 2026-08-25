@@ -87,6 +87,12 @@ export class Telemetry {
         this.pageTracker = new TelemetryPageTracker();
         this.pageTracker.init();
 
+        try {
+            await ABTestManager.removeRetiredExperiments();
+        } catch (e) {
+            logger.debug('[ext.Telemetry.init]: Failed to remove retired experiments', e);
+        }
+
         await Telemetry.runSessionStart();
 
         messageHandler.addListener(MessageType.SendTelemetryPageViewEvent, Telemetry.handlePageViewEventDebounced);
