@@ -66,9 +66,13 @@ export class ABTestManager {
         }
 
         if (ABTestManager.variantCachePromise === null) {
-            ABTestManager.variantCachePromise = ABTestManager.loadFromStorage().then((cache) => {
+            const cachePromise = ABTestManager.loadFromStorage().then((cache) => {
                 ABTestManager.variantCache = cache;
                 return cache;
+            });
+            ABTestManager.variantCachePromise = cachePromise.catch((error: unknown) => {
+                ABTestManager.variantCachePromise = null;
+                throw error;
             });
         }
 
@@ -86,11 +90,11 @@ export class ABTestManager {
         const tests: VariantCache = {};
 
         experimentSlotSchema.options.forEach((slot) => {
-            const experimentId = EXPERIMENT_REGISTRY[slot];
-
-            if (experimentId && !cache[slot]) {
-                tests[slot] = experimentId;
+            if (!(slot in EXPERIMENT_REGISTRY) || cache[slot]) {
+                return;
             }
+
+            tests[slot] = EXPERIMENT_REGISTRY[slot];
         });
 
         return tests;
@@ -179,19 +183,28 @@ export class ABTestManager {
     }
 
     /**
-     * Removes retired experiment variants from the local cache.
+     * Removes cached variants for retired experiments from local storage.
+     * A variant is retired when its slot is absent from the experiment registry,
+     * or when its version name no longer starts with the active experiment ID
+     * for that slot, such as after a slot is reused. Remaining variants are
+     * persisted, or the storage key is removed when no variants remain.
      *
      * @returns Promise that resolves when retired variants are removed.
      */
-    public static async removeRetiredExperiments(): Promise<void> {
+    public static async removeRetiredVariants(): Promise<void> {
         const cache = await ABTestManager.getVariantsCache();
         const retiredSlots = experimentSlotSchema.options.filter((slot) => {
             const versionName = cache[slot];
-            const experimentId = EXPERIMENT_REGISTRY[slot];
 
             if (!versionName) {
                 return false;
             }
+
+            if (!(slot in EXPERIMENT_REGISTRY)) {
+                return true;
+            }
+
+            const experimentId = EXPERIMENT_REGISTRY[slot];
 
             if (!experimentId) {
                 return true;

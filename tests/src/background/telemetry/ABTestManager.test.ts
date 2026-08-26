@@ -44,6 +44,7 @@ vi.mock('../../../../Extension/src/common/logger', () => ({
     logger: {
         error: vi.fn(),
         debug: vi.fn(),
+        warn: vi.fn(),
     },
 }));
 
@@ -200,10 +201,14 @@ describe('ABTestManager', () => {
     });
 
     describe('storage operations', () => {
-        it('should handle storage errors gracefully', async () => {
-            vi.mocked(browserStorage.get).mockRejectedValue(new Error('Storage error'));
+        it('should retry loading after a storage error', async () => {
+            vi.mocked(browserStorage.get)
+                .mockRejectedValueOnce(new Error('Storage error'))
+                .mockResolvedValueOnce({ experiment_1: ACTIVE_VARIANT });
 
             await expect(ABTestManager.getVariantsForProps()).rejects.toThrow('Storage error');
+            expect(await ABTestManager.getVariantsForProps()).toEqual({ experiment_1: ACTIVE_VARIANT });
+            expect(browserStorage.get).toHaveBeenCalledTimes(2);
         });
 
         it('should validate storage data with zod schema', async () => {
@@ -223,7 +228,7 @@ describe('ABTestManager', () => {
                 experiment_1: RETIRED_VARIANT,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.remove).toHaveBeenCalledWith(STORAGE_KEY);
             expect(browserStorage.set).not.toHaveBeenCalled();
@@ -236,7 +241,7 @@ describe('ABTestManager', () => {
                 experiment_1: RETIRED_VARIANT,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.remove).toHaveBeenCalledWith(STORAGE_KEY);
             expect(await ABTestManager.getTestsPayload()).toEqual({
@@ -250,7 +255,7 @@ describe('ABTestManager', () => {
                 experiment_1: ACTIVE_EXPERIMENT_ID,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.set).not.toHaveBeenCalled();
             expect(browserStorage.remove).not.toHaveBeenCalled();
@@ -266,7 +271,7 @@ describe('ABTestManager', () => {
                 experiment_1: activeVariant,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.set).not.toHaveBeenCalled();
             expect(browserStorage.remove).not.toHaveBeenCalled();
@@ -281,7 +286,7 @@ describe('ABTestManager', () => {
                 experiment_1: ACTIVE_VARIANT,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.set).not.toHaveBeenCalled();
             expect(browserStorage.remove).not.toHaveBeenCalled();
@@ -302,7 +307,7 @@ describe('ABTestManager', () => {
                 experiment_2: secondVariant,
             });
 
-            await ABTestManager.removeRetiredExperiments();
+            await ABTestManager.removeRetiredVariants();
 
             expect(browserStorage.remove).not.toHaveBeenCalled();
             expect(browserStorage.set).toHaveBeenCalledWith(STORAGE_KEY, {

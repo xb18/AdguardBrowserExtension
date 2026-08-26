@@ -59,12 +59,13 @@ vi.mock('../../../../Extension/src/common/logger', () => ({
     logger: {
         debug: vi.fn(),
         error: vi.fn(),
+        warn: vi.fn(),
     },
 }));
 
 vi.mock('../../../../Extension/src/background/services/telemetry/abtest/ABTestManager', () => ({
     ABTestManager: {
-        removeRetiredExperiments: vi.fn().mockResolvedValue(undefined),
+        removeRetiredVariants: vi.fn().mockResolvedValue(undefined),
         getVariantsForProps: vi.fn().mockResolvedValue({}),
         getTestsPayload: vi.fn().mockResolvedValue({}),
         processResponse: vi.fn().mockResolvedValue(undefined),
@@ -217,7 +218,7 @@ describe('Telemetry', () => {
             // @ts-ignore - accessing private field for testing
             Telemetry.isSessionStartInProgress = false;
             vi.clearAllMocks();
-            vi.mocked(ABTestManager.removeRetiredExperiments).mockRejectedValue(new Error('Storage error'));
+            vi.mocked(ABTestManager.removeRetiredVariants).mockRejectedValueOnce(new Error('Storage error'));
 
             await expect(Telemetry.init()).resolves.toBeUndefined();
 
